@@ -239,17 +239,17 @@ function somBaqueta(){ // clique de duas baquetas batendo
  for(let i=0;i<d.length;i++){const s=i/ctx.sampleRate;d[i]=(Math.random()*2-1)*Math.exp(-s*220)+Math.sin(2*Math.PI*1800*s)*Math.exp(-s*90)}
  const no=ctx.createBufferSource(),gn=ctx.createGain();no.buffer=b;gn.gain.value=.6;no.connect(gn);gn.connect(ctx.destination);no.start(t);
 }
-let ws=null,eu='',turma=[],esperando=false,ping=0;
+let direto=false,limite=0,ws=null,eu='',turma=[],esperando=false,ping=0;
 const manda=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 function ranking(){return [...turma].sort((a,b)=>b.p-a.p).map((j,i)=>(i+1)+'º '+j.nome+(j.id===eu?' (você)':'')+'  '+j.p+(j.fim?' ✅':'')).join('\n')}
 function pintarSala(){
  const on=ws&&ws.readyState===1;
  $('placarSala').textContent=on?ranking():'';$('fimRank').textContent=on?ranking():'';
- if(on)$('dInfo').textContent='Sala '+$('dSala').value+' • '+turma.length+'/10: '+turma.map(j=>j.nome+(j.pronto?' ✔':'')).join(', ');
+ if(on)$('dInfo').textContent='Sala '+$('dSala').value+' • '+turma.length+'/10: '+turma.map(j=>j.nome+(j.pronto?' ✔':'')).join(', ')+(limite>Date.now()?' • começa em '+Math.ceil((limite-Date.now())/1000)+'s':'');
 }
 function largar(){
  if(!modo)return;
- if(!ws||ws.readyState!==1||turma.length<2){contar(3);return}
+ if(direto||!ws||ws.readyState!==1||turma.length<2){direto=false;contar(3);return}
  esperando=true;$('aviso').style.fontSize='18px';$('aviso').textContent='Esperando todos darem Jogar na mesma música...';
  manda({t:'pronto',v:true,musica:nomeMusica});
 }
@@ -265,11 +265,16 @@ $('dEntrar').onclick=async()=>{
   if(m.t==='oi'){eu=m.id;manda({t:'nome',nome:$('dNome').value})}
   else if(m.t==='musica'){daSala=m.m;receberMusica()}
   else if(m.t==='lista'){turma=m.j;pintarSala()}
-  else if(m.t==='vai'){if(esperando&&modo==='jogar'){esperando=false;contar(3)}}
+  else if(m.t==='relogio'){limite=m.s?Date.now()+m.s*1000:0;pintarSala()}
+  else if(m.t==='vai'){limite=0;
+   if(esperando&&modo==='jogar'){esperando=false;contar(3)}
+   else if(!modo&&!document.hidden&&pronta&&notas.length){fecharFim();direto=true;iniciar('jogar')}
+   else{manda({t:'fim',p:0});$('dInfo').textContent='A partida começou sem você: escolha a música antes.'}}
   else if(m.t==='cheia'){ws.onclose=null;$('dInfo').textContent='Sala cheia (10 jogadores).'}};
  ws.onclose=()=>{turma=[];pintarSala();$('dInfo').textContent='Desconectado da sala.';if(esperando){esperando=false;contar(3)}};
  clearInterval(ping);ping=setInterval(()=>manda({t:'ping'}),30000);
 };
+setInterval(()=>{if(!limite)return;pintarSala();if(esperando)$('aviso').textContent='Começa em '+Math.max(0,Math.ceil((limite-Date.now())/1000))+'s'},1000);
 function contar(n){
  if(!modo)return;
  $('aviso').style.fontSize=n?'34px':'';if(n){$('aviso').textContent=n;somBaqueta();timer=setTimeout(()=>contar(n-1),1000);return}
