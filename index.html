@@ -98,7 +98,7 @@ canvas{width:100%;display:block;touch-action:none}
  <canvas id="onda"></canvas>
  <div id="controles">
   <button id="voltar">⏪ 5s</button><button id="pausa">▶️ Tocar</button><button id="avancar">5s ⏩</button><button id="vel">🐢 1x</button>
-  <button id="desfazer" class="sec">↩️ Desfazer</button><button id="apagar" class="sec">🧽 Apagar 5s</button><button id="limpar" class="sec">🗑️ Tudo</button><button id="inicio" class="sec">⏮️ Início</button>
+  <button id="desfazer" class="sec">↩️ Desfazer</button><button id="apagar" class="sec">🧽 Apagar 5s</button><button id="limpar" class="sec">🗑️ Tudo</button><button id="inicio" class="sec">⏮️ Início</button><button id="comecar" class="sec">✂️ Começar daqui</button>
  </div>
  <canvas id="c"></canvas>
  <div id="aviso"></div><div id="placarSala"></div><button id="cogu" aria-label="Ativar especial"><span>🍄</span><span id="cheio">🍄</span></button><svg id="medidor" viewBox="0 0 100 68" aria-label="Medidor"><path class="placa" d="M4 58A46 46 0 0 1 96 58Q96 65 89 65H11Q4 65 4 58Z"/><path class="arco" d="M14 54A36 36 0 0 1 30.2 23.9" stroke="#ff1f45"/><path class="arco" d="M33.6 21.9A36 36 0 0 1 66.4 21.9" stroke="#ffc52b"/><path class="arco" d="M69.8 23.9A36 36 0 0 1 86 54" stroke="#2ee68a"/><g id="agulha"><path class="haste" d="M47.5 54L49 36H51L52.5 54Z"/><path id="ponta" d="M49 36L50 20L51 36Z"/></g><circle class="eixo" cx="50" cy="54" r="9"/><text x="50" y="58" text-anchor="middle" font-size="11">🍄</text></svg>
@@ -240,6 +240,7 @@ function iniciar(m){
   if(n.t<livre)return false;
   if(n.d){if(n.d>=1.2&&n.t-ultima>=25){ultima=n.t;n.d=Math.min(n.d,1.5);livre=n.t+n.d+.2}else delete n.d}
   return true})}
+ if(m==='jogar')som.currentTime=jogo.length?Math.max(0,jogo[0].t-2):0;
  $('menu').style.display='none';$('palco').style.display='flex';
  $('controles').style.display=m==='gravar'?'grid':'none';
  $('sair').textContent=m==='gravar'?'✅ Salvar e sair':'⏹️ Parar';
@@ -479,9 +480,23 @@ function fft(re,im){
  for(let l=2;l<=n;l<<=1){const a=-2*Math.PI/l,wr=Math.cos(a),wi=Math.sin(a);
   for(let i=0;i<n;i+=l){let cr=1,ci=0;for(let k=0;k<l/2;k++){const p=i+k,q=p+l/2,xr=re[q]*cr-im[q]*ci,xi=re[q]*ci+im[q]*cr;re[q]=re[p]-xr;im[q]=im[p]-xi;re[p]+=xr;im[p]+=xi;const v=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=v}}}
 }
+// fala de abertura: muitas pausas e quase sem grave. A música começa quando isso muda.
+function inicioDaMusica(vol,grave,total,seg){
+ const J=Math.round(4/seg),alto=[...vol].sort((a,b)=>a-b)[Math.floor(vol.length*.6)];
+ for(let s=0;s*seg<60&&s*J/4+J<vol.length;s++){
+  const a=Math.round(s/seg);if(a+J>=vol.length)break;
+  let pausas=0,g=0,t=0;for(let i=a;i<a+J;i++){if(vol[i]<alto*.3)pausas++;g+=grave[i];t+=total[i]}
+  if(pausas/J<.12||g/(t||1)>.2){
+   // a janela já alcança a música: avança até o primeiro grave de verdade
+   let i=a;while(i<a+J&&!(grave[i]>total[i]*.2&&vol[i]>alto*.3))i++;
+   return i*seg<2?0:i*seg;
+  }
+ }
+ return 0;
+}
 async function ritmoAutomatico(buf,nivel){
  const N=1024,PASSO=512,d=buf.getChannelData(0),d2=buf.numberOfChannels>1?buf.getChannelData(1):d;
- const re=new Float32Array(N),im=new Float32Array(N),antes=new Float32Array(N/2),fluxo=[],tom=[],vol=[];
+ const re=new Float32Array(N),im=new Float32Array(N),antes=new Float32Array(N/2),fluxo=[],tom=[],vol=[],grave=[],total=[];
  for(let p=0,f=0;p+N<=d.length;p+=PASSO,f++){
   let e=0;
   for(let i=0;i<N;i++){const v=(d[p+i]+d2[p+i])/2;e+=v*v;re[i]=v*(.5-.5*Math.cos(2*Math.PI*i/N));im[i]=0}
@@ -492,6 +507,7 @@ async function ritmoAutomatico(buf,nivel){
   for(let k=1;k<N/2;k++){const m=Math.sqrt(Math.hypot(re[k],im[k])),ref=Math.max(viz,antes[k],antes[k+1]||0),dif=m-ref,f=k*hz;viz=antes[k];antes[k]=m;
    if(dif>0){const w=nivel<2?(f<150?1:f<300?1.4:f<3500?2:.6):(f<150?.3:f<300?1:f<4500?3:.3);soma+=dif*w;peso+=dif*w*k}}
   fluxo.push(soma);tom.push(soma?peso/soma:0);vol.push(Math.sqrt(e/N));
+  {let a=0,b=0;for(let k=1;k<N/2;k++){const v=re[k]*re[k]+im[k]*im[k];b+=v;if(k*buf.sampleRate/N<100)a+=v}grave.push(a);total.push(b)}
   if(f%1500===1499){$('info').textContent='✨ Analisando as batidas... '+Math.round(p/d.length*100)+'%';await new Promise(r=>setTimeout(r))}
  }
  const seg=PASSO/buf.sampleRate,espaco=[.45,.27,.17,.085][nivel],porSeg=[1,2,4.5,11][nivel],J=Math.round(.8/seg),cand=[];
@@ -538,7 +554,8 @@ async function ritmoAutomatico(buf,nivel){
   const salto=++qtd%4?1:2;
   dupla.push({t:r.t,c:r.c+salto<=4?r.c+salto:r.c-salto,n:nivel,f:1});ultimaDupla=r.t;
  });
- return dupla;
+ const comeco=inicioDaMusica(vol,grave,total,PASSO/buf.sampleRate);
+ return dupla.filter(n=>n.t>=comeco);
 }
 let analisando=false;
 document.querySelectorAll('#dific button').forEach(b=>b.onclick=async()=>{
@@ -606,6 +623,7 @@ $('pausa').onclick=async()=>{if(som.paused)await som.play();else{som.pause();sal
 $('voltar').onclick=()=>som.currentTime=som.currentTime-5;
 $('avancar').onclick=()=>som.currentTime=som.currentTime+5;
 $('inicio').onclick=()=>som.currentTime=0;
+$('comecar').onclick=()=>{const t=som.currentTime;removerNotas(n=>n.t<t)};
 $('vel').onclick=()=>{
  const v=som.rate===1?.75:som.rate===.75?.5:1,tocava=!som.paused;
  som.pause();som.rate=v;if(tocava)som.play();$('vel').textContent='🐢 '+v+'x';
