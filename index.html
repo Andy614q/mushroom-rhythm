@@ -358,7 +358,7 @@ function mostrar(t){$('aviso').textContent=t;clearTimeout(avisoT);avisoT=setTime
 function errar(){
  if(quebrado)return;
  if(modo==='jogar'&&!som.paused){vida=Math.max(0,vida-8);ponteiro();if(!vida){quebrar();return}}
- carga=Math.max(0,carga-10);combo=0;errosSeguidos++;somErro();mostrar('ERROU!');
+ carga=carga>=CHEIA?carga:Math.max(0,carga-10);combo=0;errosSeguidos++;somErro();mostrar('ERROU!');
  if(errosSeguidos>=3)volumeMusica(.25);
  placar();
 }
@@ -439,7 +439,7 @@ function desenhar(){
    if(n.fim==='seg'&&!som.paused){
     const preso=Object.values(segurando).includes(n.c),resta=n.t+n.d-t;
     if(resta<=0||(!preso&&resta<.2)){n.fim='ok';pontos+=Math.round(n.d*100);placar()}
-    else if(!preso){n.fim='solta';combo=0;carga=Math.max(0,carga-10);mostrar('SOLTOU!');placar()}
+    else if(!preso){n.fim='solta';combo=0;carga=carga>=CHEIA?carga:Math.max(0,carga-10);mostrar('SOLTOU!');placar()}
    }
    if(n.fim==='ok'||n.fim==='solta')continue;
   }
